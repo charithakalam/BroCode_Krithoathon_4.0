@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SpotEase{% endblock %} – Smart Urban Parking</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='spotease.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+<div class="layout">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon {% if role == 'owner' %}owner{% endif %}">
+        <i class="fas fa-parking"></i>
+      </div>
+      <div>
+        <div class="brand-name">SpotEase</div>
+        <div class="brand-tag">
+          {% if role == 'admin' %}Admin Panel
+          {% elif role == 'owner' %}Owner Portal
+          {% else %}Smart Urban Parking{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      {% if role == 'admin' %}
+        <a href="/admin/dashboard"       class="nav-item {% if active_page == 'dashboard' %}active{% endif %}"><i class="fas fa-home"></i> Dashboard</a>
+        <a href="/analytics"             class="nav-item {% if active_page == 'analytics' %}active{% endif %}"><i class="fas fa-chart-line"></i> Analytics</a>
+        <a href="/manage-events"         class="nav-item {% if active_page == 'events' %}active{% endif %}"><i class="fas fa-calendar-plus"></i> Manage Events</a>
+        <a href="/admin/manage-requests" class="nav-item {% if active_page == 'requests' %}active{% endif %}"><i class="fas fa-tasks"></i> Parking Requests</a>
+      {% elif role == 'owner' %}
+        <a href="/owner/dashboard"  class="nav-item owner-active {% if active_page == 'dashboard' %}active{% endif %}"><i class="fas fa-home"></i> Dashboard</a>
+        <a href="/owner/parking"    class="nav-item owner-active {% if active_page == 'parking' %}active{% endif %}"><i class="fas fa-parking"></i> My Parking</a>
+        <a href="/manage-requests"  class="nav-item owner-active {% if active_page == 'requests' %}active{% endif %}"><i class="fas fa-tasks"></i> Requests</a>
+      {% else %}
+        <a href="/user/dashboard"    class="nav-item {% if active_page == 'dashboard' %}active{% endif %}"><i class="fas fa-home"></i> Dashboard</a>
+        <a href="/nearby-parking"    class="nav-item {% if active_page == 'find' %}active{% endif %}"><i class="fas fa-map-marker-alt"></i> Find Parking</a>
+        <a href="/pricing-dashboard" class="nav-item {% if active_page == 'pricing' %}active{% endif %}"><i class="fas fa-tag"></i> Live Pricing</a>
+        <a href="/events"            class="nav-item {% if active_page == 'events' %}active{% endif %}"><i class="fas fa-calendar"></i> Events</a>
+        <a href="/profile"           class="nav-item {% if active_page == 'profile' %}active{% endif %}"><i class="fas fa-bookmark"></i> My Bookings</a>
+      {% endif %}
+    </nav>
+
+    <div class="sidebar-footer">
+      <a href="/logout" class="logout-link"><i class="fas fa-sign-out-alt"></i> Logout</a>
+    </div>
+  </aside>
+
+  <!-- ── Main Content ── -->
+  <main class="main">
+
+    <!-- Topbar -->
+    <div class="topbar">
+      <div>
+        <h1>{% block page_title %}SpotEase{% endblock %}</h1>
+        {% block page_subtitle %}<p class="topbar-sub">{% endblock %}{% block page_subtitle_end %}</p>{% endblock %}
+      </div>
+      <div class="topbar-right">
+        {% block topbar_right %}
+        <div class="avatar {% if role == 'owner' %}owner{% endif %}">{{ name[0].upper() }}</div>
+        <div>
+          <div class="avatar-name">{{ name }}</div>
+          <div class="avatar-role">
+            {% if role == 'admin' %}Administrator
+            {% elif role == 'owner' %}Parking Provider
+            {% else %}User Account{% endif %}
+          </div>
+        </div>
+        {% endblock %}
+      </div>
+    </div>
+
+    <!-- Page Content -->
+    {% block content %}{% endblock %}
+
+  </main>
+</div>
+
+<!-- Global Toast -->
+<div class="toast" id="globalToast"></div>
+
+<script>
+// Global toast helper available on all pages
+function showToast(msg, type='info') {
+  const t = document.getElementById('globalToast');
+  t.textContent = msg;
+  t.className = 'toast ' + type;
+  t.style.display = 'block';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+}
+
+// Global status bar helper
+function showStatus(elId, msg, type='info') {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'status-bar ' + type;
+  el.style.display = 'block';
+}
+function hideStatus(elId) {
+  const el = document.getElementById(elId);
+  if (el) el.style.display = 'none';
+}
+</script>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

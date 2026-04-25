@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpotEase – Payment</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='spotease.css') }}">
+  <style>
+    body {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--blue) 100%);
+      min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 20px;
+    }
+    .pay-card {
+      background: white; border-radius: 20px; padding: 40px 36px;
+      max-width: 480px; width: 100%; box-shadow: 0 24px 64px rgba(0,0,0,0.25);
+    }
+    .pay-logo { text-align: center; margin-bottom: 6px; }
+    .pay-logo .icon { width: 52px; height: 52px; background: var(--accent); border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 24px; color: white; margin-bottom: 8px; }
+    .pay-logo .name { font-size: 24px; font-weight: 800; color: var(--primary); }
+    .pay-subtitle { text-align: center; color: #888; font-size: 14px; margin-bottom: 28px; }
+
+    .summary { background: #f5f7fa; border-radius: 12px; padding: 20px; margin-bottom: 24px; }
+    .summary-title { font-size: 12px; font-weight: 700; color: #999; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 14px; }
+    .summary-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 14px; }
+    .summary-row .lbl { color: #666; }
+    .summary-row .val { font-weight: 600; color: #333; }
+    .summary-row.total { border-top: 2px solid #e0e0e0; padding-top: 12px; margin-top: 4px; }
+    .summary-row.total .val { font-size: 20px; font-weight: 800; color: var(--primary); }
+
+    .methods-title { font-size: 12px; font-weight: 700; color: #999; text-transform: uppercase; margin-bottom: 12px; }
+    .methods-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px; }
+    .method-btn {
+      padding: 14px; border: 2px solid #e0e0e0; border-radius: 10px;
+      cursor: pointer; text-align: center; transition: all 0.2s; background: white;
+    }
+    .method-btn:hover, .method-btn.selected { border-color: var(--blue); background: #f0f4ff; }
+    .method-btn i { font-size: 20px; color: var(--blue); display: block; margin-bottom: 6px; }
+    .method-btn span { font-size: 12px; font-weight: 600; color: #333; }
+
+    .pay-btn {
+      width: 100%; padding: 16px; background: linear-gradient(135deg, var(--blue), var(--accent));
+      color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: 700;
+      cursor: pointer; transition: all 0.2s; margin-bottom: 12px; font-family: var(--font);
+    }
+    .pay-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(15,52,96,0.35); }
+    .skip-link { display: block; text-align: center; color: #888; font-size: 13px; text-decoration: none; }
+    .skip-link:hover { color: var(--blue); }
+    .secure-note { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; color: #999; margin-top: 16px; }
+    .processing { display: none; text-align: center; padding: 20px; }
+    .processing i { font-size: 48px; color: var(--blue); animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="pay-card">
+  <div class="pay-logo">
+    <div class="icon"><i class="fas fa-parking"></i></div>
+    <div class="name">SpotEase</div>
+  </div>
+  <div class="pay-subtitle">Complete your booking payment</div>
+
+  <div class="summary">
+    <div class="summary-title">Booking Summary</div>
+    <div class="summary-row"><span class="lbl">Booking ID</span><span class="val">#SP{{ '%05d' % booking[0] }}</span></div>
+    <div class="summary-row"><span class="lbl">Location</span><span class="val">{{ booking[4] }}</span></div>
+    <div class="summary-row"><span class="lbl">Slot</span><span class="val">#{{ booking[6] }}</span></div>
+    <div class="summary-row"><span class="lbl">Date & Time</span><span class="val">{{ booking[3][:16].replace('T',' ') if booking[3] else 'N/A' }}</span></div>
+    <div class="summary-row"><span class="lbl">Duration</span><span class="val">{{ booking[2] }} hour(s)</span></div>
+    <div class="summary-row"><span class="lbl">Rate</span><span class="val">₹20 / hour</span></div>
+    <div class="summary-row total"><span class="lbl">Total Amount</span><span class="val">₹{{ '%.2f' % booking[1] }}</span></div>
+  </div>
+
+  <div class="methods-title">Select Payment Method</div>
+  <div class="methods-grid">
+    <div class="method-btn selected" onclick="selectMethod(this)"><i class="fas fa-mobile-alt"></i><span>UPI / GPay</span></div>
+    <div class="method-btn" onclick="selectMethod(this)"><i class="fas fa-credit-card"></i><span>Card</span></div>
+    <div class="method-btn" onclick="selectMethod(this)"><i class="fas fa-university"></i><span>Net Banking</span></div>
+    <div class="method-btn" onclick="selectMethod(this)"><i class="fas fa-wallet"></i><span>Wallet</span></div>
+  </div>
+
+  <div id="paySection">
+    <form method="POST" action="/payment/confirm/{{ booking[0] }}" id="payForm">
+      <button type="button" class="pay-btn" onclick="simulatePay()">
+        <i class="fas fa-lock"></i> Pay ₹{{ '%.2f' % booking[1] }} Now
+      </button>
+    </form>
+    <a href="/profile" class="skip-link">Skip for now (pay at parking)</a>
+  </div>
+
+  <div class="processing" id="processing">
+    <i class="fas fa-circle-notch"></i>
+    <p style="margin-top:16px;font-weight:600;color:var(--primary);">Processing payment...</p>
+  </div>
+
+  <div class="secure-note">
+    <i class="fas fa-shield-alt" style="color:#2e7d32;"></i>
+    <span>Secured by 256-bit SSL encryption (Test Mode)</span>
+  </div>
+</div>
+
+<script>
+function selectMethod(el) {
+  document.querySelectorAll('.method-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+}
+function simulatePay() {
+  document.getElementById('paySection').style.display = 'none';
+  document.getElementById('processing').style.display = 'block';
+  setTimeout(() => document.getElementById('payForm').submit(), 1800);
+}
+</script>
+</body>
+</html>

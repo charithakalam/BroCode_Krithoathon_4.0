@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% set role = 'admin' %}
+{% set active_page = 'requests' %}
+
+{% block title %}Parking Requests{% endblock %}
+{% block page_title %}<i class="fas fa-tasks" style="color:var(--accent);margin-right:8px;"></i>Parking Requests{% endblock %}
+
+{% block content %}
+<!-- Send New Request -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-paper-plane" style="color:var(--accent);"></i> Send Parking Request to Owner</div>
+  <div class="form-grid-3">
+    <div class="form-group">
+      <label class="form-label">Select Event</label>
+      <select class="form-input" id="selEvent">
+        <option value="">-- Choose Event --</option>
+        {% for e in events %}
+        <option value="{{ e[0] }}">{{ e[1] }} ({{ e[3][:10] }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Select Owner</label>
+      <select class="form-input" id="selOwner">
+        <option value="">-- Choose Owner --</option>
+        {% for o in owners %}
+        <option value="{{ o[0] }}">{{ o[1] }} ({{ o[2] }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Location Name</label>
+      <input class="form-input" type="text" id="locName" placeholder="e.g. Banjara Hills Lot A">
+    </div>
+  </div>
+  <button class="btn btn-primary" style="margin-top:16px;" onclick="sendRequest()">
+    <i class="fas fa-paper-plane"></i> Send Request
+  </button>
+  <div id="formMsg" style="margin-top:10px;font-size:13px;display:none;font-weight:600;"></div>
+</div>
+
+<!-- All Requests -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-list" style="color:var(--accent);"></i> All Requests</div>
+  {% if requests %}
+  <div style="overflow-x:auto;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>#</th><th>Location</th><th>Event</th><th>Date</th><th>Owner</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td style="color:#aaa;">#{{ r[0] }}</td>
+          <td><strong>{{ r[1] }}</strong></td>
+          <td>{{ r[5] }}</td>
+          <td>{{ r[6][:10] if r[6] else '—' }}</td>
+          <td>{{ r[7] }}</td>
+          <td><span class="badge badge-{{ r[2] }}">{{ r[2] }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="fas fa-inbox"></i>
+    <p>No requests yet. Create an event and send a request to an owner.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Pre-select event from URL param
+window.addEventListener('DOMContentLoaded', () => {
+  const eid = new URLSearchParams(window.location.search).get('event_id');
+  if (eid) { const s = document.getElementById('selEvent'); if (s) s.value = eid; }
+});
+
+function sendRequest() {
+  const event_id = document.getElementById('selEvent').value;
+  const owner_id = document.getElementById('selOwner').value;
+  const location_name = document.getElementById('locName').value.trim();
+  const msg = document.getElementById('formMsg');
+
+  if (!event_id || !owner_id || !location_name) {
+    showToast('⚠️ Please fill all fields', 'error'); return;
+  }
+
+  const btn = document.querySelector('[onclick="sendRequest()"]');
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+
+  fetch('/api/request-parking', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ event_id: parseInt(event_id), owner_id: parseInt(owner_id), location_name })
+  })
+  .then(r => r.json())
+  .then(d => {
+    btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Request';
+    if (d.error) { showToast('❌ ' + d.error, 'error'); return; }
+    showToast('✅ Request sent! Owner will be notified.', 'success');
+    setTimeout(() => location.reload(), 1500);
+  })
+  .catch(() => {
+    btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Request';
+    showToast('❌ Network error', 'error');
+  });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% set role = 'user' %}
+{% set active_page = 'events' %}
+
+{% block title %}Events{% endblock %}
+{% block page_title %}<i class="fas fa-calendar" style="color:var(--accent);margin-right:8px;"></i>Events & Temporary Parking{% endblock %}
+
+{% block content %}
+<!-- Radius Selector -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-circle-notch" style="color:var(--accent);"></i> Search Radius</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <button class="btn btn-primary" id="r500" onclick="setRadius(500,this)">500m</button>
+    <button class="btn btn-outline" id="r1000" onclick="setRadius(1000,this)">1 km</button>
+    <button class="btn btn-outline" id="r5000" onclick="setRadius(5000,this)">5 km</button>
+    <button class="btn btn-outline" id="r20000" onclick="setRadius(20000,this)">20 km</button>
+    <button class="btn btn-green" onclick="detectAndLoad()"><i class="fas fa-crosshairs"></i> Use My Location</button>
+  </div>
+</div>
+
+<!-- Events -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-calendar-alt" style="color:var(--accent);"></i> Upcoming Events</div>
+  <div class="filters-bar" style="margin-bottom:16px;padding:0;box-shadow:none;background:transparent;">
+    <div class="filter-group">
+      <label>Filter by City</label>
+      <select id="cityFilter" onchange="loadEvents()">
+        <option value="">All Cities</option>
+        <option>Hyderabad</option><option>Bangalore</option><option>Mumbai</option>
+        <option>Delhi</option><option>Chennai</option><option>Pune</option>
+        <option>Kolkata</option><option>Ahmedabad</option><option>Jaipur</option><option>Kochi</option>
+      </select>
+    </div>
+  </div>
+  <div class="events-grid" id="eventsContainer">
+    <div class="loading-state" style="grid-column:1/-1;"><i class="fas fa-spinner fa-spin"></i><p>Loading events...</p></div>
+  </div>
+</div>
+
+<!-- Nearby Parking -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-map-marker-alt" style="color:var(--accent);"></i> Nearby Temporary Parking</div>
+  <div class="status-bar info" id="locStatus" style="margin-bottom:12px;"></div>
+  <div class="parking-grid" id="parkingContainer">
+    <div class="empty-state" style="grid-column:1/-1;">
+      <i class="fas fa-location-arrow"></i>
+      <p>Click "Use My Location" to see nearby parking</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentRadius = 500, userLat = 0, userLng = 0;
+
+function setRadius(r, btn) {
+  currentRadius = r;
+  document.querySelectorAll('[id^="r"]').forEach(b => {
+    b.className = b.id === 'r' + r ? 'btn btn-primary' : 'btn btn-outline';
+  });
+  if (userLat) loadNearbyParking();
+}
+
+function loadEvents() {
+  const city = document.getElementById('cityFilter').value.toLowerCase();
+  fetch('/api/events')
+    .then(r => r.json())
+    .then(events => {
+      const container = document.getElementById('eventsContainer');
+      const filtered = city ? events.filter(e => e.location.toLowerCase().includes(city)) : events;
+      if (!filtered.length) {
+        container.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-calendar-times"></i><p>No events found</p></div>';
+        return;
+      }
+      container.innerHTML = filtered.map(e => `
+        <div class="event-card">
+          <div class="event-name">${e.name}</div>
+          <div class="event-meta"><i class="fas fa-map-marker-alt"></i> ${e.location}</div>
+          <div class="event-meta"><i class="fas fa-calendar"></i> ${new Date(e.event_date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
+          <div class="event-meta"><i class="fas fa-clock"></i> ${new Date(e.event_date).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</div>
+          <span class="event-date-badge">${new Date(e.event_date).toLocaleDateString()}</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            <a href="/event-parking/${e.id}" class="btn btn-primary btn-sm"><i class="fas fa-parking"></i> View Parking</a>
+            <a href="https://www.google.com/maps/dir/?api=1&destination=${e.latitude},${e.longitude}&travelmode=driving"
+               target="_blank" class="btn btn-outline btn-sm"><i class="fas fa-directions"></i> Directions</a>
+          </div>
+        </div>
+      `).join('');
+    })
+    .catch(() => {
+      document.getElementById('eventsContainer').innerHTML =
+        '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-exclamation-circle"></i><p>Failed to load events</p></div>';
+    });
+}
+
+function detectAndLoad() {
+  const bar = document.getElementById('locStatus');
+  bar.style.display = 'block';
+  bar.className = 'status-bar info';
+  bar.textContent = '📍 Detecting your location...';
+
+  if (!navigator.geolocation) {
+    bar.className = 'status-bar warning';
+    bar.textContent = 'Geolocation not supported. Showing all parking.';
+    loadNearbyParking(); return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userLat = pos.coords.latitude; userLng = pos.coords.longitude;
+      bar.className = 'status-bar success';
+      bar.textContent = `✅ Location detected (${userLat.toFixed(4)}, ${userLng.toFixed(4)})`;
+      loadNearbyParking();
+    },
+    () => {
+      bar.className = 'status-bar warning';
+      bar.textContent = 'Location unavailable — showing all parking.';
+      loadNearbyParking();
+    },
+    { timeout: 8000 }
+  );
+}
+
+function loadNearbyParking() {
+  fetch(`/api/nearby-parking?lat=${userLat}&lng=${userLng}`)
+    .then(r => r.json())
+    .then(parkings => {
+      const container = document.getElementById('parkingContainer');
+      const nearby = userLat
+        ? parkings.filter(p => p.distance_km * 1000 <= currentRadius)
+        : parkings.slice(0, 12);
+
+      if (!nearby.length) {
+        container.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-search"></i><p>No parking within ${currentRadius}m</p></div>`;
+        return;
+      }
+      container.innerHTML = nearby.map(p => {
+        const valClass = p.available_slots === 0 ? 'val-red' : p.available_slots < 10 ? 'val-orange' : 'val-green';
+        const dirUrl = userLat
+          ? `https://www.google.com/maps/dir/?api=1&origin=${userLat},${userLng}&destination=${p.latitude},${p.longitude}&travelmode=driving`
+          : `https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}&travelmode=driving`;
+        return `
+        <div class="parking-card ${p.available_slots === 0 ? 'full' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
+            <div class="parking-name">${p.name}</div>
+            <span class="badge badge-city">${p.city}</span>
+          </div>
+          <div class="parking-addr"><i class="fas fa-map-marker-alt"></i> ${p.address}</div>
+          ${p.distance_km > 0 ? `<div class="dist-badge"><i class="fas fa-route"></i> ${p.distance_km} km</div>` : ''}
+          <div class="parking-stats">
+            <div class="stat-box"><div class="lbl">Available</div><div class="val ${valClass}">${p.available_slots}</div></div>
+            <div class="stat-box"><div class="lbl">Total</div><div class="val">${p.total_slots}</div></div>
+            <div class="stat-box"><div class="lbl">₹/hr</div><div class="val">${p.dynamic_price}</div></div>
+          </div>
+          <div class="card-actions">
+            ${p.available_slots > 0
+              ? `<a href="/slots/${p.id}" class="btn btn-primary" style="flex:1;justify-content:center;"><i class="fas fa-parking"></i> Book Now</a>`
+              : `<span class="btn btn-primary disabled" style="flex:1;justify-content:center;">🚫 Full</span>`
+            }
+            <a href="${dirUrl}" target="_blank" class="btn btn-green" title="Get Directions"><i class="fas fa-directions"></i></a>
+          </div>
+        </div>`;
+      }).join('');
+    })
+    .catch(() => {
+      document.getElementById('parkingContainer').innerHTML =
+        '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-exclamation-circle"></i><p>Failed to load parking</p></div>';
+    });
+}
+
+loadEvents();
+setInterval(loadEvents, 10000);
+</script>
+{% endblock %}

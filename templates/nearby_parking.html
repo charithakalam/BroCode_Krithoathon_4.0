@@ -1,0 +1,341 @@
+{% extends "base.html" %}
+{% set role = 'user' %}
+{% set active_page = 'find' %}
+
+{% block title %}Find Parking{% endblock %}
+{% block page_title %}<i class="fas fa-map-marker-alt" style="color:var(--accent);margin-right:8px;"></i>Find Parking{% endblock %}
+
+{% block extra_css %}
+<style>
+/* Search bar */
+.search-wrap { position:relative; flex:1; min-width:220px; }
+.search-wrap i { position:absolute; left:13px; top:50%; transform:translateY(-50%); color:#aaa; font-size:14px; }
+.search-input { width:100%; padding:10px 14px 10px 38px; border:2px solid #e0e0e0; border-radius:8px; font-size:14px; font-family:var(--font); transition:border-color 0.2s; }
+.search-input:focus { outline:none; border-color:var(--blue); }
+
+/* Timing badge */
+.timing-badge { display:inline-flex; align-items:center; gap:5px; background:#e8f5e9; color:#2e7d32; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:700; margin-bottom:10px; }
+
+/* Booking Modal */
+.modal-bg { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:2000; align-items:center; justify-content:center; padding:16px; }
+.modal-bg.open { display:flex; }
+.bk-modal { background:white; border-radius:16px; padding:28px; width:100%; max-width:460px; box-shadow:0 24px 64px rgba(0,0,0,0.2); }
+.bk-modal h3 { font-size:18px; font-weight:800; color:var(--primary); margin-bottom:4px; }
+.bk-modal .sub { font-size:13px; color:#888; margin-bottom:20px; }
+.bk-avail { background:#e8f5e9; border-left:4px solid #2e7d32; padding:10px 14px; border-radius:8px; font-size:13px; color:#1b5e20; font-weight:600; margin-bottom:16px; }
+.bk-error { background:#fce4ec; border-left:4px solid #c62828; padding:10px 14px; border-radius:8px; font-size:13px; color:#c62828; font-weight:600; margin-bottom:16px; display:none; }
+.dur-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:4px; }
+.dur-btn { padding:10px 6px; border:2px solid #e0e0e0; border-radius:8px; cursor:pointer; text-align:center; font-weight:700; font-size:13px; color:#555; background:white; transition:all 0.2s; font-family:var(--font); }
+.dur-btn:hover, .dur-btn.sel { border-color:var(--blue); background:#f0f4ff; color:var(--blue); }
+.price-preview { background:linear-gradient(135deg,#f0f4ff,#e8eaf6); border-radius:10px; padding:14px; margin:16px 0; display:flex; justify-content:space-between; align-items:center; }
+.price-preview .lbl { font-size:13px; color:#666; font-weight:600; }
+.price-preview .amt { font-size:24px; font-weight:800; color:var(--blue); }
+.modal-actions { display:flex; gap:10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Search + Filters -->
+<div class="filters-bar">
+  <div class="search-wrap">
+    <i class="fas fa-search"></i>
+    <input class="search-input" type="text" id="searchInput" placeholder="Search by name, city, or address…" oninput="debouncedSearch()">
+  </div>
+  <div class="filter-group">
+    <label>City</label>
+    <select id="cityFilter" onchange="loadParking()">
+      <option value="">All Cities</option>
+      <option>Hyderabad</option><option>Bangalore</option><option>Mumbai</option>
+      <option>Delhi</option><option>Chennai</option><option>Pune</option>
+      <option>Kolkata</option><option>Ahmedabad</option><option>Jaipur</option><option>Kochi</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Sort By</label>
+    <select id="sortFilter" onchange="renderCards()">
+      <option value="distance">Distance</option>
+      <option value="price">Price ↑</option>
+      <option value="slots">Slots ↓</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Show</label>
+    <select id="availFilter" onchange="renderCards()">
+      <option value="all">All</option>
+      <option value="available">Available Only</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" onclick="detectLocation()">
+    <i class="fas fa-crosshairs"></i> My Location
+  </button>
+</div>
+
+<div class="status-bar info" id="statusBar"></div>
+
+<div id="resultCount" style="font-size:13px;color:#888;margin-bottom:12px;display:none;"></div>
+
+<div class="parking-grid" id="parkingGrid">
+  <div class="loading-state" style="grid-column:1/-1;">
+    <i class="fas fa-spinner fa-spin"></i><p>Loading parking spots…</p>
+  </div>
+</div>
+
+<!-- Booking Modal -->
+<div class="modal-bg" id="bookingModal">
+  <div class="bk-modal">
+    <h3 id="bkName">Book Parking</h3>
+    <div class="sub" id="bkAddr"></div>
+
+    <div class="bk-avail" id="bkAvail"></div>
+    <div class="bk-error" id="bkError"></div>
+
+    <div class="form-group">
+      <label class="form-label">Date</label>
+      <input class="form-input" type="date" id="bkDate" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Start Time</label>
+      <input class="form-input" type="time" id="bkTime" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Duration</label>
+      <div class="dur-grid">
+        <button type="button" class="dur-btn sel" onclick="setDur(1,this)">1 hr</button>
+        <button type="button" class="dur-btn" onclick="setDur(2,this)">2 hrs</button>
+        <button type="button" class="dur-btn" onclick="setDur(3,this)">3 hrs</button>
+        <button type="button" class="dur-btn" onclick="setDur(4,this)">4 hrs</button>
+        <button type="button" class="dur-btn" onclick="setDur(6,this)">6 hrs</button>
+        <button type="button" class="dur-btn" onclick="setDur(8,this)">8 hrs</button>
+        <button type="button" class="dur-btn" onclick="setDur(12,this)">12 hrs</button>
+        <button type="button" class="dur-btn" onclick="setDur(24,this)">24 hrs</button>
+      </div>
+    </div>
+
+    <div class="price-preview">
+      <div>
+        <div class="lbl">Estimated Total</div>
+        <div style="font-size:12px;color:#888;margin-top:2px;">₹<span id="bkRate">20</span> × <span id="bkDurLabel">1</span> hr(s)</div>
+      </div>
+      <div class="amt">₹<span id="bkTotal">20</span></div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="confirmBooking()" id="bkConfirmBtn">
+        <i class="fas fa-check-circle"></i> Confirm Booking
+      </button>
+      <button class="btn btn-outline-red" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allParking = [], userLat = 0, userLng = 0;
+let activeParkingId = null, activeParkingRate = 20, activeDur = 1;
+let searchTimer = null;
+
+// ── Location ──
+function detectLocation() {
+  showStatus('statusBar', '📍 Detecting your location…', 'info');
+  if (!navigator.geolocation) {
+    showStatus('statusBar', 'Geolocation not supported — showing all parking.', 'warning');
+    loadParking(); return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userLat = pos.coords.latitude; userLng = pos.coords.longitude;
+      showStatus('statusBar', `✅ Location detected (${userLat.toFixed(4)}, ${userLng.toFixed(4)})`, 'success');
+      loadParking();
+    },
+    () => {
+      showStatus('statusBar', 'Location unavailable — showing all parking.', 'warning');
+      loadParking();
+    },
+    { timeout: 8000 }
+  );
+}
+
+// ── Search (debounced) ──
+function debouncedSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadParking, 350);
+}
+
+// ── Load parking (search + filter combined) ──
+function loadParking() {
+  const q    = document.getElementById('searchInput').value.trim();
+  const city = document.getElementById('cityFilter').value;
+
+  let url = `/api/search-parking?lat=${userLat}&lng=${userLng}`;
+  if (q)    url += `&q=${encodeURIComponent(q)}`;
+  if (city) url += `&city=${encodeURIComponent(city)}`;
+
+  document.getElementById('parkingGrid').innerHTML =
+    '<div class="loading-state" style="grid-column:1/-1;"><i class="fas fa-spinner fa-spin"></i><p>Searching…</p></div>';
+
+  fetch(url)
+    .then(r => r.json())
+    .then(data => { allParking = data; renderCards(); })
+    .catch(() => {
+      document.getElementById('parkingGrid').innerHTML =
+        '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-exclamation-circle"></i><p>Failed to load parking data</p></div>';
+    });
+}
+
+// ── Render cards ──
+function renderCards() {
+  const sort  = document.getElementById('sortFilter').value;
+  const avail = document.getElementById('availFilter').value;
+  let data = [...allParking];
+
+  if (avail === 'available') data = data.filter(p => p.available_slots > 0);
+  if (sort === 'price') data.sort((a,b) => a.dynamic_price - b.dynamic_price);
+  else if (sort === 'slots') data.sort((a,b) => b.available_slots - a.available_slots);
+  else data.sort((a,b) => a.distance_km - b.distance_km);
+
+  const cnt = document.getElementById('resultCount');
+  cnt.textContent = `${data.length} parking spot${data.length !== 1 ? 's' : ''} found`;
+  cnt.style.display = 'block';
+
+  const grid = document.getElementById('parkingGrid');
+  if (!data.length) {
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-search"></i><p>No parking spots found</p></div>';
+    return;
+  }
+
+  grid.innerHTML = data.map(p => {
+    const occ = p.total_slots > 0 ? ((p.total_slots - p.available_slots) / p.total_slots * 100).toFixed(0) : 0;
+    let surgeClass = 'surge-normal', surgeLabel = 'Normal';
+    if (occ > 80) { surgeClass = 'surge-high'; surgeLabel = '🔥 High'; }
+    else if (occ > 60) { surgeClass = 'surge-medium'; surgeLabel = '⚡ Med'; }
+    else if (occ > 40) { surgeClass = 'surge-low'; surgeLabel = '↑ Low'; }
+
+    const valClass = p.available_slots === 0 ? 'val-red' : p.available_slots < 10 ? 'val-orange' : 'val-green';
+    const isFull = p.available_slots === 0;
+    const distText = p.distance_km > 0 ? `${p.distance_km} km` : '';
+    const dirUrl = userLat && userLng
+      ? `https://www.google.com/maps/dir/?api=1&origin=${userLat},${userLng}&destination=${p.latitude},${p.longitude}&travelmode=driving`
+      : `https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}&travelmode=driving`;
+
+    return `
+    <div class="parking-card ${isFull ? 'full' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
+        <div class="parking-name">${p.name}</div>
+        <span class="badge badge-city">${p.city}</span>
+      </div>
+      <div class="parking-addr"><i class="fas fa-map-marker-alt"></i> ${p.address}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <span class="timing-badge"><i class="fas fa-clock"></i> ${p.available_from || '00:00'} – ${p.available_to || '23:59'}</span>
+        ${distText ? `<span class="dist-badge"><i class="fas fa-route"></i> ${distText}</span>` : ''}
+      </div>
+      <div class="parking-stats">
+        <div class="stat-box"><div class="lbl">Available</div><div class="val ${valClass}">${p.available_slots}</div></div>
+        <div class="stat-box"><div class="lbl">Total</div><div class="val">${p.total_slots}</div></div>
+        <div class="stat-box"><div class="lbl">₹/hr</div><div class="val">₹${p.dynamic_price}<span class="surge-tag ${surgeClass}">${surgeLabel}</span></div></div>
+      </div>
+      <div class="card-actions">
+        ${isFull
+          ? `<span class="btn btn-primary disabled" style="flex:1;justify-content:center;">🚫 Full</span>`
+          : `<button class="btn btn-primary" style="flex:1;justify-content:center;"
+               onclick="openBooking(${p.id},'${p.name.replace(/'/g,"\\'")}','${p.address.replace(/'/g,"\\'")}','${p.available_from||'00:00'}','${p.available_to||'23:59'}',${p.dynamic_price})">
+               <i class="fas fa-parking"></i> Book Now
+             </button>`
+        }
+        <a href="${dirUrl}" target="_blank" class="btn btn-green" title="Get Directions"><i class="fas fa-directions"></i></a>
+        <a href="${p.maps_url}" target="_blank" class="btn btn-outline" title="View on Maps"><i class="fab fa-google"></i></a>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Booking Modal ──
+function openBooking(id, name, addr, from, to, rate) {
+  activeParkingId   = id;
+  activeParkingRate = rate;
+  activeDur = 1;
+
+  document.getElementById('bkName').textContent = name;
+  document.getElementById('bkAddr').textContent = addr;
+  document.getElementById('bkAvail').innerHTML  = `<i class="fas fa-clock"></i> Available: ${from} – ${to}`;
+  document.getElementById('bkError').style.display = 'none';
+  document.getElementById('bkRate').textContent  = rate;
+  document.getElementById('bkDurLabel').textContent = 1;
+  document.getElementById('bkTotal').textContent = rate;
+
+  // Set min date to today
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('bkDate').min = today;
+  document.getElementById('bkDate').value = today;
+  document.getElementById('bkTime').value = from;
+
+  // Reset duration buttons
+  document.querySelectorAll('.dur-btn').forEach(b => b.classList.remove('sel'));
+  document.querySelectorAll('.dur-btn')[0].classList.add('sel');
+
+  document.getElementById('bookingModal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('bookingModal').classList.remove('open');
+  activeParkingId = null;
+}
+
+function setDur(h, el) {
+  activeDur = h;
+  document.querySelectorAll('.dur-btn').forEach(b => b.classList.remove('sel'));
+  el.classList.add('sel');
+  document.getElementById('bkDurLabel').textContent = h;
+  document.getElementById('bkTotal').textContent = (h * activeParkingRate).toFixed(0);
+}
+
+function confirmBooking() {
+  if (!activeParkingId) return;
+  const date = document.getElementById('bkDate').value;
+  const time = document.getElementById('bkTime').value;
+  const errEl = document.getElementById('bkError');
+  errEl.style.display = 'none';
+
+  if (!date || !time) {
+    errEl.textContent = 'Please select a date and start time.';
+    errEl.style.display = 'block'; return;
+  }
+
+  const btn = document.getElementById('bkConfirmBtn');
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Booking…';
+
+  fetch('/api/book-slot', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      parking_id: activeParkingId,
+      booking_date: date,
+      booking_time: time,
+      duration_hours: activeDur
+    })
+  })
+  .then(r => r.json())
+  .then(d => {
+    btn.disabled = false; btn.innerHTML = '<i class="fas fa-check-circle"></i> Confirm Booking';
+    if (d.error) {
+      errEl.textContent = d.error; errEl.style.display = 'block'; return;
+    }
+    closeModal();
+    showToast(`✅ Booking confirmed! ₹${d.amount}`, 'success');
+    setTimeout(() => window.location.href = '/profile', 1500);
+  })
+  .catch(() => {
+    btn.disabled = false; btn.innerHTML = '<i class="fas fa-check-circle"></i> Confirm Booking';
+    errEl.textContent = 'Network error. Please try again.'; errEl.style.display = 'block';
+  });
+}
+
+// Close modal on background click
+document.getElementById('bookingModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('bookingModal')) closeModal();
+});
+
+// Auto-detect on load
+window.onload = detectLocation;
+</script>
+{% endblock %}

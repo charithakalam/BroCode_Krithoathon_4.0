@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPark - Smart Parking Solutions</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="navbar">
+    <div class="navbar-brand">
+        <h1>🚗 SmartPark</h1>
+        <p class="tagline">Smart Parking Solutions</p>
+    </div>
+    <div class="navbar-menu">
+        <div class="welcome-user">
+            <span>Welcome, <strong>{{ name }}</strong></span>
+        </div>
+        <a href="/logout" class="logout-btn">Logout</a>
+    </div>
+</div>
+
+<div class="hero">
+    <div class="hero-content">
+        <h2>Find Smart Parking Near You</h2>
+        <p>Book available slots in real-time and avoid the hassle of searching</p>
+        <a href="/map" class="view-slots-btn" style="margin-top: 20px; display: inline-block;">View Parking Map</a>
+    </div>
+</div>
+
+<div class="main-container">
+    <div class="parks-grid">
+        {% for park in parks %}
+            <div class="card">
+                <div class="card-header">
+                    <h3>{{ park[1] }}</h3>
+                    <span class="demand-badge">🔥 High Demand</span>
+                </div>
+                <div class="card-body">
+                    <div class="info-item">
+                        <span class="icon">📍</span>
+                        <span>{{ park[2] }}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="icon">💰</span>
+                        <span><strong>₹{{ park[3] }}/hr</strong></span>
+                    </div>
+                </div>
+                <a href="/slots/{{ park[0] }}" class="card-link">
+                    <button class="view-slots-btn">View Available Slots</button>
+                </a>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+</body>
+</html>

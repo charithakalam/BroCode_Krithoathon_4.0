@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% set role = 'admin' %}
+{% set active_page = 'analytics' %}
+
+{% block title %}Analytics{% endblock %}
+{% block page_title %}📊 Analytics Dashboard{% endblock %}
+
+{% block content %}
+<div class="stats">
+  <div class="stat-card">
+    <div class="stat-icon si-red"><i class="fas fa-parking"></i></div>
+    <div><div class="stat-num" id="totalParking">—</div><div class="stat-lbl">Parking Spots</div></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon si-blue"><i class="fas fa-car"></i></div>
+    <div><div class="stat-num" id="totalSlots">—</div><div class="stat-lbl">Total Slots</div></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon si-green"><i class="fas fa-check-circle"></i></div>
+    <div><div class="stat-num" id="avgOccupancy">—</div><div class="stat-lbl">Avg Occupancy</div></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon si-orange"><i class="fas fa-rupee-sign"></i></div>
+    <div><div class="stat-num" id="avgPrice">—</div><div class="stat-lbl">Avg Price/hr</div></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title"><i class="fas fa-city" style="color:var(--accent);"></i> Parking by City</div>
+    <div id="cityStats"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><i class="fas fa-chart-bar" style="color:var(--accent);"></i> Surge Distribution</div>
+    <div style="display:grid;gap:10px;margin-top:8px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:12px;color:#666;min-width:90px;">Normal</span>
+        <div style="flex:1;height:10px;background:#f0f0f0;border-radius:5px;overflow:hidden;">
+          <div style="height:100%;width:35%;background:#2e7d32;border-radius:5px;"></div>
+        </div>
+        <span style="font-size:12px;font-weight:700;color:#333;min-width:30px;">35%</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:12px;color:#666;min-width:90px;">Low Surge</span>
+        <div style="flex:1;height:10px;background:#f0f0f0;border-radius:5px;overflow:hidden;">
+          <div style="height:100%;width:28%;background:#f57c00;border-radius:5px;"></div>
+        </div>
+        <span style="font-size:12px;font-weight:700;color:#333;min-width:30px;">28%</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:12px;color:#666;min-width:90px;">Med Surge</span>
+        <div style="flex:1;height:10px;background:#f0f0f0;border-radius:5px;overflow:hidden;">
+          <div style="height:100%;width:22%;background:#e65100;border-radius:5px;"></div>
+        </div>
+        <span style="font-size:12px;font-weight:700;color:#333;min-width:30px;">22%</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:12px;color:#666;min-width:90px;">High Surge</span>
+        <div style="flex:1;height:10px;background:#f0f0f0;border-radius:5px;overflow:hidden;">
+          <div style="height:100%;width:15%;background:#c62828;border-radius:5px;"></div>
+        </div>
+        <span style="font-size:12px;font-weight:700;color:#333;min-width:30px;">15%</span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function loadAnalytics() {
+  fetch('/api/parking-spots')
+    .then(r => r.json())
+    .then(parkings => {
+      const total = parkings.length;
+      const slots = parkings.reduce((s, p) => s + p.total_slots, 0);
+      const avgOcc = total ? Math.round(parkings.reduce((s, p) => s + p.occupancy_rate, 0) / total) : 0;
+      const avgPr  = total ? Math.round(parkings.reduce((s, p) => s + p.dynamic_price, 0) / total) : 0;
+
+      document.getElementById('totalParking').textContent = total;
+      document.getElementById('totalSlots').textContent = slots;
+      document.getElementById('avgOccupancy').textContent = avgOcc + '%';
+      document.getElementById('avgPrice').textContent = '₹' + avgPr;
+
+      const cityMap = {};
+      parkings.forEach(p => {
+        if (!cityMap[p.city]) cityMap[p.city] = { count:0, slots:0, occ:0 };
+        cityMap[p.city].count++;
+        cityMap[p.city].slots += p.total_slots;
+        cityMap[p.city].occ += p.occupancy_rate;
+      });
+
+      document.getElementById('cityStats').innerHTML = Object.entries(cityMap).map(([city, d]) => `
+        <div class="hotspot-row">
+          <div>
+            <div class="hotspot-city">${city}</div>
+            <div style="font-size:11px;color:#aaa;">${d.count} locations · ${d.slots} slots</div>
+          </div>
+          <span style="font-size:13px;font-weight:700;color:var(--accent);">${Math.round(d.occ/d.count)}% occupied</span>
+        </div>
+      `).join('');
+    })
+    .catch(() => {
+      document.getElementById('cityStats').innerHTML = '<div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load data</p></div>';
+    });
+}
+loadAnalytics();
+setInterval(loadAnalytics, 10000);
+</script>
+{% endblock %}

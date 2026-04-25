@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% set role = 'admin' %}
+{% set active_page = 'events' %}
+
+{% block title %}Manage Events{% endblock %}
+{% block page_title %}<i class="fas fa-calendar-plus" style="color:var(--accent);margin-right:8px;"></i>Manage Events{% endblock %}
+
+{% block content %}
+<!-- Create Event -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-plus-circle" style="color:var(--accent);"></i> Create New Event</div>
+  <form id="eventForm" onsubmit="createEvent(event)">
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label">Event Name</label>
+        <input class="form-input" type="text" id="eventName" placeholder="e.g., IPL Match – SRH vs MI" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Location</label>
+        <input class="form-input" type="text" id="eventLocation" placeholder="e.g., Rajiv Gandhi Stadium, Hyderabad" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Latitude</label>
+        <input class="form-input" type="number" id="eventLat" step="0.0001" placeholder="e.g., 17.4062" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Longitude</label>
+        <input class="form-input" type="number" id="eventLng" step="0.0001" placeholder="e.g., 78.5497" required>
+      </div>
+      <div class="form-group" style="grid-column:1/-1;">
+        <label class="form-label">Event Date & Time</label>
+        <input class="form-input" type="datetime-local" id="eventDate" required>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary" style="margin-top:16px;" id="createBtn">
+      <i class="fas fa-plus"></i> Create Event
+    </button>
+  </form>
+  <div id="formMsg" style="margin-top:12px;font-size:13px;display:none;font-weight:600;"></div>
+</div>
+
+<!-- Events List -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-list" style="color:var(--accent);"></i> All Events</div>
+  <div id="eventsList">
+    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i><p>Loading events...</p></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function createEvent(e) {
+  e.preventDefault();
+  const btn = document.getElementById('createBtn');
+  const msg = document.getElementById('formMsg');
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating...';
+
+  fetch('/api/create-event', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      name: document.getElementById('eventName').value.trim(),
+      location: document.getElementById('eventLocation').value.trim(),
+      latitude: parseFloat(document.getElementById('eventLat').value),
+      longitude: parseFloat(document.getElementById('eventLng').value),
+      event_date: document.getElementById('eventDate').value
+    })
+  })
+  .then(r => r.json())
+  .then(d => {
+    btn.disabled = false; btn.innerHTML = '<i class="fas fa-plus"></i> Create Event';
+    if (d.error) {
+      msg.textContent = '❌ ' + d.error; msg.style.color = '#c62828'; msg.style.display = 'block';
+    } else {
+      msg.textContent = '✅ Event created! ID: #' + d.id; msg.style.color = '#2e7d32'; msg.style.display = 'block';
+      document.getElementById('eventForm').reset();
+      loadEvents();
+    }
+  })
+  .catch(() => {
+    btn.disabled = false; btn.innerHTML = '<i class="fas fa-plus"></i> Create Event';
+    msg.textContent = '❌ Network error'; msg.style.color = '#c62828'; msg.style.display = 'block';
+  });
+}
+
+function loadEvents() {
+  fetch('/api/events')
+    .then(r => r.json())
+    .then(events => {
+      const container = document.getElementById('eventsList');
+      if (!events.length) {
+        container.innerHTML = '<div class="empty-state"><i class="fas fa-calendar-times"></i><p>No events yet. Create one above.</p></div>';
+        return;
+      }
+      container.innerHTML = events.map(e => `
+        <div class="event-row">
+          <div>
+            <div class="event-row-name">${e.name}</div>
+            <div class="event-row-loc">
+              <i class="fas fa-map-marker-alt"></i> ${e.location}
+              &nbsp;·&nbsp;
+              <i class="fas fa-calendar"></i> ${new Date(e.event_date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
+              &nbsp;·&nbsp;
+              <i class="fas fa-clock"></i> ${new Date(e.event_date).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}
+            </div>
+          </div>
+          <a href="/admin/manage-requests?event_id=${e.id}" class="btn btn-green btn-sm">
+            <i class="fas fa-paper-plane"></i> Send Request
+          </a>
+        </div>
+      `).join('');
+    })
+    .catch(() => {
+      document.getElementById('eventsList').innerHTML =
+        '<div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load events</p></div>';
+    });
+}
+
+loadEvents();
+setInterval(loadEvents, 10000);
+</script>
+{% endblock %}

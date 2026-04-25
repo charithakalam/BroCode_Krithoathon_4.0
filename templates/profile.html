@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% set role = 'user' %}
+{% set active_page = 'profile' %}
+
+{% block title %}My Profile{% endblock %}
+{% block page_title %}<i class="fas fa-user-circle" style="color:var(--accent);margin-right:8px;"></i>My Profile{% endblock %}
+
+{% block content %}
+<!-- Analytics Row -->
+<div class="grid-3">
+  <div class="stat-card">
+    <div class="stat-icon si-blue"><i class="fas fa-bookmark"></i></div>
+    <div><div class="stat-num">{{ total_bookings }}</div><div class="stat-lbl">Total Bookings</div></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon si-green"><i class="fas fa-rupee-sign"></i></div>
+    <div><div class="stat-num">₹{{ '%.0f' % total_spent }}</div><div class="stat-lbl">Total Spent</div></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon si-purple"><i class="fas fa-star"></i></div>
+    <div><div class="stat-num" style="font-size:14px;padding-top:4px;">{{ most_used or '—' }}</div><div class="stat-lbl">Favourite Spot</div></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <!-- Profile Info -->
+  <div class="card">
+    <div class="card-title"><i class="fas fa-user"></i> Profile Info</div>
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:18px;">
+      {% if user_info and user_info[3] %}
+        <img src="/static/uploads/{{ user_info[3] }}" class="profile-avatar" alt="Photo">
+      {% else %}
+        <div class="avatar-placeholder">{{ name[0].upper() }}</div>
+      {% endif %}
+      <div>
+        <div style="font-size:18px;font-weight:800;color:var(--blue);">{{ name }}</div>
+        <div style="font-size:13px;color:#888;">{{ user_info[1] if user_info else '' }}</div>
+      </div>
+    </div>
+    <form method="POST" action="/profile/update" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-group">
+        <label class="form-label">Phone Number</label>
+        <input class="form-input" type="tel" name="phone" placeholder="+91 9876543210"
+               value="{{ user_info[2] if user_info and user_info[2] else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Profile Photo</label>
+        <input class="form-input" type="file" name="photo" accept="image/*">
+      </div>
+      <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Changes</button>
+    </form>
+  </div>
+
+  <!-- Active Booking -->
+  <div class="card">
+    <div class="card-title"><i class="fas fa-car"></i> Current Booking</div>
+    {% if active_booking %}
+    <div class="active-booking-card">
+      <div class="ab-name">{{ active_booking[2] }}</div>
+      <div class="ab-meta"><i class="fas fa-map-marker-alt"></i> {{ active_booking[3] }}</div>
+      <div class="ab-meta"><i class="fas fa-hashtag"></i> Slot #{{ active_booking[1] }} &nbsp;|&nbsp;
+        <i class="fas fa-clock"></i>
+        {% if active_booking[7] %}{{ active_booking[7][:16].replace('T',' ') }}{% endif %}
+      </div>
+      {% if active_booking[10] %}
+      <div class="ab-meta"><i class="fas fa-hourglass-half"></i> {{ active_booking[10] }} hr(s) &nbsp;|&nbsp;
+        <i class="fas fa-rupee-sign"></i> ₹{{ '%.2f' % active_booking[11] }}
+      </div>
+      {% endif %}
+      {% if active_booking[12] == 'pending' %}
+      <div class="ab-meta" style="color:#e65100;font-weight:600;"><i class="fas fa-exclamation-circle"></i> Payment pending</div>
+      {% endif %}
+      <div class="ab-actions">
+        {% if active_booking[6] == 'reserved' %}
+          <a href="/enter/{{ active_booking[1] }}" class="btn btn-green"><i class="fas fa-sign-in-alt"></i> Enter Slot</a>
+          {% if active_booking[12] == 'pending' %}
+          <a href="/payment/{{ active_booking[0] }}" class="btn btn-blue"><i class="fas fa-credit-card"></i> Pay Now</a>
+          {% endif %}
+          <a href="/cancel-booking/{{ active_booking[0] }}" class="btn btn-red"
+             onclick="return confirm('Cancel this booking?')"><i class="fas fa-times"></i> Cancel</a>
+        {% elif active_booking[6] == 'active' %}
+          <a href="/extend/{{ active_booking[1] }}" class="btn btn-orange"><i class="fas fa-plus"></i> Extend</a>
+          <a href="/exit/{{ active_booking[1] }}" class="btn btn-red"><i class="fas fa-sign-out-alt"></i> Exit</a>
+        {% endif %}
+        {% if active_booking[13] and active_booking[14] %}
+        <a href="https://www.google.com/maps/dir/?api=1&destination={{ active_booking[13] }},{{ active_booking[14] }}&travelmode=driving"
+           target="_blank" class="btn btn-outline"><i class="fas fa-directions"></i> Directions</a>
+        {% endif %}
+        <a href="/api/download-bill/{{ active_booking[0] }}" class="btn btn-purple"><i class="fas fa-file-pdf"></i> Bill</a>
+        <a href="/api/download-ticket/{{ active_booking[0] }}" class="btn btn-purple" style="background:#6a1b9a;"><i class="fas fa-ticket-alt"></i> Ticket</a>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="fas fa-parking"></i>
+      <p>No active booking</p>
+      <a href="/nearby-parking" class="btn btn-primary" style="margin-top:14px;">Find Parking →</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Booking History -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-history"></i> Booking History</div>
+  {% if history %}
+  <div style="max-height:500px;overflow-y:auto;">
+    {% for h in history %}
+    <div class="history-item">
+      <div class="history-header">
+        <div class="history-loc">{{ h[2] }}</div>
+        {% if h[8] == 'reserved' %}
+          <span class="badge" style="background:#fff3e0;color:#e65100;">UPCOMING</span>
+        {% elif h[8] == 'active' %}
+          <span class="badge" style="background:#e8f5e9;color:#2e7d32;">ACTIVE</span>
+        {% elif h[8] == 'completed' %}
+          <span class="badge" style="background:#e3f2fd;color:#1565c0;">COMPLETED</span>
+        {% elif h[8] == 'cancelled' %}
+          <span class="badge" style="background:#fce4ec;color:#c62828;">CANCELLED</span>
+        {% else %}
+          <span class="badge badge-{{ h[8] }}">{{ h[8]|upper }}</span>
+        {% endif %}
+      </div>
+      <div class="history-meta">
+        <i class="fas fa-hashtag"></i> Slot #{{ h[1] }} &nbsp;·&nbsp;
+        <i class="fas fa-calendar"></i> {{ h[4][:10] if h[4] else '—' }}
+        {% if h[5] %} &nbsp;·&nbsp; <i class="fas fa-clock"></i> {{ h[5][11:16] }}{% endif %}
+        {% if h[12] %} &nbsp;·&nbsp; <i class="fas fa-hourglass-half"></i> {{ h[12] }} hr(s){% endif %}
+        {% if h[9] %} &nbsp;·&nbsp; <i class="fas fa-rupee-sign"></i> ₹{{ '%.2f' % h[9] }}{% endif %}
+        {% if h[13] %} &nbsp;·&nbsp;
+          <span style="color:{% if h[13]=='paid' %}#2e7d32{% else %}#e65100{% endif %};font-weight:700;">{{ h[13].upper() }}</span>
+        {% endif %}
+      </div>
+      <div class="history-actions">
+        <a href="/api/download-bill/{{ h[0] }}" class="btn btn-sm" style="background:#e3f2fd;color:#1565c0;">
+          <i class="fas fa-file-pdf"></i> Bill
+        </a>
+        <a href="/api/download-ticket/{{ h[0] }}" class="btn btn-sm" style="background:#f3e5f5;color:#6a1b9a;">
+          <i class="fas fa-ticket-alt"></i> Ticket
+        </a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state"><i class="fas fa-history"></i><p>No booking history yet</p></div>
+  {% endif %}
+</div>
+{% endblock %}

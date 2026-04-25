@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% set role = 'user' %}
+{% set active_page = 'find' %}
+
+{% block title %}Parking Slots{% endblock %}
+{% block page_title %}
+  <i class="fas fa-parking" style="color:var(--accent);margin-right:8px;"></i>
+  Parking Slots{% if parking_info %} – {{ parking_info[0] }}{% endif %}
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.slot-info-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:24px; }
+.slot-info-box { padding:18px; border-radius:12px; color:white; text-align:center; }
+.slot-info-box .big { font-size:22px; font-weight:800; margin-bottom:4px; }
+.slot-info-box .small { font-size:13px; opacity:0.9; }
+</style>
+{% endblock %}
+
+{% block topbar_right %}
+<div style="display:flex;align-items:center;gap:10px;">
+  {% if all_booked %}
+    <a href="/waitlist/{{ parking_id }}" class="btn btn-outline"><i class="fas fa-list"></i> Join Waitlist</a>
+  {% endif %}
+  <a href="/nearby-parking" class="btn btn-outline"><i class="fas fa-arrow-left"></i> Back to Parking</a>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Info Boxes -->
+<div class="slot-info-grid">
+  <div class="slot-info-box" style="background:linear-gradient(135deg,#1565c0,#0d47a1);">
+    <div class="big" id="occRate">—</div>
+    <div class="small" id="occText">Loading occupancy...</div>
+  </div>
+  <div class="slot-info-box" style="background:linear-gradient(135deg,#2e7d32,#1b5e20);">
+    <div class="big" id="dynPrice">—</div>
+    <div class="small" id="surgeText">Dynamic Pricing</div>
+  </div>
+  <div class="slot-info-box" style="background:linear-gradient(135deg,#e65100,#bf360c);">
+    <div class="big"><i class="fas fa-parking"></i></div>
+    <div class="small">Select a slot below to reserve</div>
+  </div>
+</div>
+
+{% if error %}
+<div class="status-bar error" style="display:block;">⚠️ {{ error }}</div>
+{% endif %}
+
+{% if not slots %}
+<div class="status-bar info" style="display:block;">ℹ️ No slots found for this parking location.</div>
+{% endif %}
+
+<!-- Slots Grid -->
+<div class="slots-grid">
+  {% for slot in slots %}
+  <div class="slot {{ slot[2] }}">
+    <div class="slot-num">#{{ slot[0] }}</div>
+    <div class="slot-lbl">{{ slot[2]|upper }}</div>
+
+    {% if slot[2] == 'available' %}
+      {% if not has_active_booking %}
+        <a href="/reserve/{{ slot[0] }}" class="slot-action"><i class="fas fa-bookmark"></i> Reserve</a>
+      {% else %}
+        <span style="font-size:11px;opacity:0.85;">Locked – active booking</span>
+      {% endif %}
+
+    {% elif slot[2] == 'reserved' %}
+      {% if slot[4] == current_user_id %}
+        <a href="/enter/{{ slot[0] }}" class="slot-action"><i class="fas fa-sign-in-alt"></i> Enter</a>
+      {% else %}
+        <span style="font-size:11px;opacity:0.85;">Reserved</span>
+      {% endif %}
+
+    {% elif slot[2] == 'occupied' %}
+      {% if slot[4] == current_user_id %}
+        <a href="/exit/{{ slot[0] }}" class="slot-action"><i class="fas fa-sign-out-alt"></i> Exit</a>
+      {% else %}
+        <span style="font-size:11px;opacity:0.85;">Occupied</span>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Legend -->
+<div class="slot-legend">
+  <div class="legend-item"><div class="legend-dot available"></div> Available</div>
+  <div class="legend-item"><div class="legend-dot reserved"></div> Reserved</div>
+  <div class="legend-item"><div class="legend-dot occupied"></div> Occupied</div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const parkingId = {{ parking_id }};
+
+function loadPricingInfo() {
+  fetch(`/api/dynamic-pricing/${parkingId}`)
+    .then(r => r.json())
+    .then(d => {
+      if (d.error) return;
+      document.getElementById('dynPrice').textContent = '₹' + d.dynamic_price + '/hr';
+      document.getElementById('surgeText').textContent = d.surge_level + ' Surge · ' + d.price_multiplier + '×';
+      document.getElementById('occRate').textContent = d.occupancy_rate + '%';
+      document.getElementById('occText').textContent = d.available_slots + '/' + d.total_slots + ' slots available';
+    })
+    .catch(() => {});
+}
+
+loadPricingInfo();
+setInterval(loadPricingInfo, 15000);
+</script>
+{% endblock %}

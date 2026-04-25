@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% set role = 'owner' %}
+{% set active_page = 'requests' %}
+
+{% block title %}Parking Requests{% endblock %}
+{% block page_title %}<i class="fas fa-inbox" style="color:var(--accent);margin-right:8px;"></i>Parking Requests{% endblock %}
+
+{% block topbar_right %}
+<div style="display:flex;align-items:center;gap:10px;">
+  <span id="pendingBadge" class="badge badge-pending" style="display:none;"></span>
+  <div class="avatar owner">{{ name[0].upper() }}</div>
+  <div><div class="avatar-name">{{ name }}</div><div class="avatar-role">Parking Provider</div></div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-title"><i class="fas fa-list" style="color:var(--accent);"></i> All Requests</div>
+  <div id="requestsList">
+    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i><p>Loading requests…</p></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function loadRequests() {
+  fetch('/api/parking-requests')
+    .then(r => r.json())
+    .then(requests => {
+      const container = document.getElementById('requestsList');
+      const badge = document.getElementById('pendingBadge');
+
+      if (!Array.isArray(requests) || !requests.length) {
+        container.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>No requests yet. Admins will send you parking requests for events.</p></div>';
+        badge.style.display = 'none';
+        return;
+      }
+
+      const pending = requests.filter(r => r.status === 'pending').length;
+      badge.textContent = pending + ' pending';
+      badge.style.display = pending > 0 ? 'inline-block' : 'none';
+
+      const borderColor = s => s === 'approved' ? '#2e7d32' : s === 'rejected' ? '#c62828' : '#e65100';
+
+      container.innerHTML = requests.map(r => `
+        <div style="background:#f9f9f9;border-radius:10px;padding:18px 20px;margin-bottom:12px;border-left:3px solid ${borderColor(r.status)};">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;gap:12px;">
+            <div>
+              <div style="font-weight:700;font-size:15px;color:var(--primary);">${r.location_name}</div>
+              <div style="font-size:12px;color:#666;margin-top:4px;">
+                <i class="fas fa-calendar"></i> ${r.event_name || 'Event #' + r.event_id}
+                ${r.event_date ? ' &nbsp;·&nbsp; ' + new Date(r.event_date).toLocaleDateString('en-IN') : ''}
+              </div>
+              <div style="font-size:12px;color:#888;margin-top:2px;">
+                <i class="fas fa-tag"></i> ${r.request_type || 'temporary'}
+                &nbsp;·&nbsp; <i class="fas fa-clock"></i> ${new Date(r.created_at).toLocaleDateString('en-IN')}
+              </div>
+            </div>
+            <span class="badge badge-${r.status}">${r.status.toUpperCase()}</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${r.status === 'pending' ? `
+              <button class="btn btn-green btn-sm" onclick="respondRequest(${r.id},'approved')">
+                <i class="fas fa-check"></i> Approve
+              </button>
+              <button class="btn btn-red btn-sm" onclick="respondRequest(${r.id},'rejected')">
+                <i class="fas fa-times"></i> Reject
+              </button>
+            ` : `<span style="font-size:12px;color:#888;font-style:italic;">
+                ${r.status === 'approved' ? '✅ Approved — parking is active' : '❌ Rejected'}
+              </span>`}
+          </div>
+        </div>
+      `).join('');
+    })
+    .catch(() => {
+      document.getElementById('requestsList').innerHTML =
+        '<div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load requests</p></div>';
+    });
+}
+
+function respondRequest(requestId, status) {
+  const btns = document.querySelectorAll(`button[onclick*="respondRequest(${requestId}"]`);
+  btns.forEach(b => { b.disabled = true; });
+
+  fetch(`/api/respond-request/${requestId}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({status})
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.error) {
+      showToast('❌ ' + d.error, 'error');
+      btns.forEach(b => b.disabled = false);
+      return;
+    }
+    showToast(
+      status === 'approved' ? '✅ Approved! Parking is now active for users.' : '❌ Request rejected.',
+      status === 'approved' ? 'success' : 'error'
+    );
+    loadRequests();
+  })
+  .catch(() => {
+    showToast('❌ Network error', 'error');
+    btns.forEach(b => b.disabled = false);
+  });
+}
+
+loadRequests();
+setInterval(loadRequests, 8000);
+</script>
+{% endblock %}

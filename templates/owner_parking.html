@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% set role = 'owner' %}
+{% set active_page = 'parking' %}
+
+{% block title %}My Parking{% endblock %}
+{% block page_title %}<i class="fas fa-parking" style="color:var(--accent);margin-right:8px;"></i>My Parking Locations{% endblock %}
+
+{% block extra_css %}
+<style>
+.time-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.booking-row { display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid #f5f5f5; flex-wrap:wrap; gap:8px; }
+.booking-row:last-child { border-bottom:none; }
+.bk-user { font-weight:700; font-size:13px; color:var(--primary); }
+.bk-meta { font-size:12px; color:#888; margin-top:2px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Add Parking Form -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-plus-circle" style="color:var(--owner);"></i> Add New Parking Location</div>
+  <div class="form-grid-3">
+    <div class="form-group">
+      <label class="form-label">Name</label>
+      <input class="form-input" type="text" id="pName" placeholder="e.g. Banjara Hills Lot A">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Address</label>
+      <input class="form-input" type="text" id="pAddress" placeholder="Full address">
+    </div>
+    <div class="form-group">
+      <label class="form-label">City</label>
+      <select class="form-input" id="pCity">
+        <option value="">-- Select City --</option>
+        <option>Hyderabad</option><option>Bangalore</option><option>Mumbai</option>
+        <option>Delhi</option><option>Chennai</option><option>Pune</option>
+        <option>Kolkata</option><option>Ahmedabad</option><option>Jaipur</option><option>Kochi</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Latitude</label>
+      <input class="form-input" type="number" id="pLat" step="0.0001" placeholder="e.g. 17.4375">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Longitude</label>
+      <input class="form-input" type="number" id="pLng" step="0.0001" placeholder="e.g. 78.4482">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Total Slots</label>
+      <input class="form-input" type="number" id="pSlots" min="1" placeholder="e.g. 50">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Price / Hour (₹)</label>
+      <input class="form-input" type="number" id="pPrice" min="1" placeholder="e.g. 40">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Available From</label>
+      <input class="form-input" type="time" id="pFrom" value="06:00">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Available To</label>
+      <input class="form-input" type="time" id="pTo" value="22:00">
+    </div>
+  </div>
+  <button class="btn btn-primary" style="margin-top:16px;" onclick="addParking()">
+    <i class="fas fa-plus"></i> Add Parking
+  </button>
+</div>
+
+<!-- My Parking List -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-list" style="color:var(--owner);"></i> My Locations</div>
+  {% if parkings %}
+  <div style="overflow-x:auto;">
+    <table class="data-table">
+      <thead>
+        <tr><th>Name</th><th>Address</th><th>City</th><th>Slots</th><th>Price/hr</th><th>Timing</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="parkingTableBody">
+        {% for p in parkings %}
+        <tr id="row-{{ p[0] }}">
+          <td><strong>{{ p[1] }}</strong></td>
+          <td>{{ p[2] }}</td>
+          <td>{{ p[3] }}</td>
+          <td><span class="slots-badge">{{ p[5] }}/{{ p[4] }}</span></td>
+          <td>₹{{ p[6] }}</td>
+          <td><span style="font-size:12px;color:#2e7d32;font-weight:600;"><i class="fas fa-clock"></i> {{ p[7] or '00:00' }} – {{ p[8] or '23:59' }}</span></td>
+          <td>
+            <button class="btn btn-sm" style="background:#e3f2fd;color:#1565c0;"
+              onclick="openEdit({{ p[0] }},'{{ p[1]|replace("'","\\'") }}','{{ p[2]|replace("'","\\'") }}',{{ p[6] }},'{{ p[7] or '06:00' }}','{{ p[8] or '22:00' }}')">
+              <i class="fas fa-edit"></i> Edit
+            </button>
+            <button class="btn btn-sm btn-red" style="margin-left:6px;" onclick="deleteParking({{ p[0] }})">
+              <i class="fas fa-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state"><i class="fas fa-parking"></i><p>No parking locations yet. Add your first one above.</p></div>
+  {% endif %}
+</div>
+
+<!-- Incoming Bookings -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-bookmark" style="color:var(--accent);"></i> Incoming Bookings</div>
+  <div id="bookingsList">
+    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i><p>Loading bookings…</p></div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3>Edit Parking Location</h3>
+    <input type="hidden" id="editId">
+    <div class="form-group"><label class="form-label">Name</label><input class="form-input" type="text" id="editName"></div>
+    <div class="form-group"><label class="form-label">Address</label><input class="form-input" type="text" id="editAddress"></div>
+    <div class="form-group"><label class="form-label">Price / Hour (₹)</label><input class="form-input" type="number" id="editPrice" min="1"></div>
+    <div class="time-row">
+      <div class="form-group"><label class="form-label">Available From</label><input class="form-input" type="time" id="editFrom"></div>
+      <div class="form-group"><label class="form-label">Available To</label><input class="form-input" type="time" id="editTo"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="saveEdit()"><i class="fas fa-save"></i> Save</button>
+      <button class="btn" style="background:#f0f0f0;color:#333;" onclick="closeEdit()">Cancel</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function addParking() {
+  const body = {
+    name: document.getElementById('pName').value.trim(),
+    address: document.getElementById('pAddress').value.trim(),
+    city: document.getElementById('pCity').value,
+    latitude: document.getElementById('pLat').value,
+    longitude: document.getElementById('pLng').value,
+    total_slots: document.getElementById('pSlots').value,
+    price_per_hour: document.getElementById('pPrice').value,
+    available_from: document.getElementById('pFrom').value || '06:00',
+    available_to:   document.getElementById('pTo').value   || '22:00'
+  };
+  if (!body.name || !body.address || !body.city || !body.latitude || !body.longitude || !body.total_slots || !body.price_per_hour) {
+    showToast('⚠️ Please fill all required fields', 'error'); return;
+  }
+  fetch('/api/owner/parking/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.error) { showToast('❌ ' + d.error, 'error'); return; }
+    showToast('✅ Parking added!', 'success');
+    setTimeout(() => location.reload(), 1200);
+  })
+  .catch(() => showToast('❌ Network error', 'error'));
+}
+
+function openEdit(id, name, address, price, from, to) {
+  document.getElementById('editId').value = id;
+  document.getElementById('editName').value = name;
+  document.getElementById('editAddress').value = address;
+  document.getElementById('editPrice').value = price;
+  document.getElementById('editFrom').value = from;
+  document.getElementById('editTo').value = to;
+  document.getElementById('editModal').classList.add('open');
+}
+function closeEdit() { document.getElementById('editModal').classList.remove('open'); }
+
+function saveEdit() {
+  const id = document.getElementById('editId').value;
+  const body = {
+    name: document.getElementById('editName').value.trim(),
+    address: document.getElementById('editAddress').value.trim(),
+    price_per_hour: document.getElementById('editPrice').value,
+    available_from: document.getElementById('editFrom').value,
+    available_to:   document.getElementById('editTo').value
+  };
+  fetch(`/api/owner/parking/edit/${id}`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.error) { showToast('❌ ' + d.error, 'error'); return; }
+    showToast('✅ Updated!', 'success');
+    closeEdit();
+    setTimeout(() => location.reload(), 1200);
+  })
+  .catch(() => showToast('❌ Network error', 'error'));
+}
+
+function deleteParking(id) {
+  if (!confirm('Delete this parking location? This cannot be undone.')) return;
+  fetch(`/api/owner/parking/delete/${id}`, {method:'POST'})
+  .then(r => r.json())
+  .then(d => {
+    if (d.error) { showToast('❌ ' + d.error, 'error'); return; }
+    showToast('✅ Deleted', 'success');
+    const row = document.getElementById(`row-${id}`);
+    if (row) row.remove();
+  })
+  .catch(() => showToast('❌ Network error', 'error'));
+}
+
+function loadBookings() {
+  fetch('/api/owner/bookings')
+    .then(r => r.json())
+    .then(bookings => {
+      const el = document.getElementById('bookingsList');
+      if (!bookings.length) {
+        el.innerHTML = '<div class="empty-state"><i class="fas fa-bookmark"></i><p>No bookings yet for your parking locations.</p></div>';
+        return;
+      }
+      el.innerHTML = bookings.map(b => {
+        const startStr = b.start_time ? new Date(b.start_time).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '—';
+        const statusColor = b.status === 'active' ? '#2e7d32' : b.status === 'reserved' ? '#e65100' : b.status === 'completed' ? '#1565c0' : '#888';
+        return `
+        <div class="booking-row">
+          <div>
+            <div class="bk-user"><i class="fas fa-user"></i> ${b.user_name} <span style="color:#888;font-weight:400;">(${b.user_email})</span></div>
+            <div class="bk-meta">
+              <i class="fas fa-parking"></i> ${b.parking_name}
+              &nbsp;·&nbsp; <i class="fas fa-calendar"></i> ${startStr}
+              &nbsp;·&nbsp; <i class="fas fa-hourglass-half"></i> ${b.duration_hours} hr(s)
+              &nbsp;·&nbsp; <i class="fas fa-rupee-sign"></i> ₹${b.amount}
+            </div>
+          </div>
+          <span class="badge" style="background:${statusColor}20;color:${statusColor};">${b.status.toUpperCase()}</span>
+        </div>`;
+      }).join('');
+    })
+    .catch(() => {
+      document.getElementById('bookingsList').innerHTML =
+        '<div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load bookings</p></div>';
+    });
+}
+
+loadBookings();
+setInterval(loadBookings, 8000);
+</script>
+{% endblock %}

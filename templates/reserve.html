@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% set role = 'user' %}
+{% set active_page = 'find' %}
+
+{% block title %}Reserve Slot{% endblock %}
+{% block page_title %}<i class="fas fa-bookmark" style="color:var(--accent);margin-right:8px;"></i>Reserve Slot #{{ slot_id }}{% endblock %}
+{% block page_subtitle %}Choose your arrival time and duration{% endblock page_subtitle %}
+{% block page_subtitle_end %}{% endblock %}
+
+{% block topbar_right %}
+<a href="/slots/{{ parking_id }}" class="btn btn-outline"><i class="fas fa-arrow-left"></i> Back to Slots</a>
+{% endblock %}
+
+{% block content %}
+<div style="max-width:520px;margin:0 auto;">
+  <div class="card">
+    {% if error %}
+    <div class="status-bar error" style="display:block;margin-bottom:16px;"><i class="fas fa-exclamation-triangle"></i> {{ error }}</div>
+    {% endif %}
+
+    <div class="status-bar info" style="display:block;margin-bottom:20px;">
+      <i class="fas fa-info-circle"></i> Rate: <strong>₹20/hour</strong> · Slot held for 15 min after reservation time.
+    </div>
+
+    <form method="post" id="reserveForm">
+      <div class="form-group">
+        <label class="form-label">Reservation Date</label>
+        <input class="form-input" name="reservation_date" type="date" min="{{ min_date }}" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Start Time</label>
+        <input class="form-input" name="reservation_time" type="time" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Duration</label>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:4px;">
+          {% for h in [1,2,3,4,6,8,12,24] %}
+          <button type="button" class="dur-btn {% if h == 1 %}selected{% endif %}" onclick="setDuration({{ h }}, this)">
+            {{ h }} hr{% if h > 1 %}s{% endif %}
+          </button>
+          {% endfor %}
+        </div>
+        <input type="hidden" name="duration_hours" id="durationInput" value="1">
+      </div>
+
+      <div style="background:linear-gradient(135deg,#f0f4ff,#e8eaf6);border-radius:12px;padding:16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div style="font-size:13px;color:#666;font-weight:600;">Estimated Total</div>
+          <div style="font-size:12px;color:#888;margin-top:2px;">₹20 × <span id="durLabel">1</span> hr(s)</div>
+        </div>
+        <div style="font-size:26px;font-weight:800;color:var(--blue);">₹<span id="pricePreview">20</span></div>
+      </div>
+
+      <button class="btn btn-primary btn-full" type="submit">
+        <i class="fas fa-check-circle"></i> Confirm Reservation
+      </button>
+      <a href="/slots/{{ parking_id }}" style="display:block;text-align:center;color:#888;font-size:14px;margin-top:12px;text-decoration:none;">Cancel</a>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.dur-btn {
+  padding:11px 8px; border:2px solid #e0e0e0; border-radius:10px;
+  cursor:pointer; text-align:center; font-weight:700; font-size:13px;
+  color:#555; background:white; transition:all 0.2s; font-family:var(--font);
+}
+.dur-btn:hover, .dur-btn.selected { border-color:var(--blue); background:#f0f4ff; color:var(--blue); }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function setDuration(hours, el) {
+  document.querySelectorAll('.dur-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('durationInput').value = hours;
+  document.getElementById('durLabel').textContent = hours;
+  document.getElementById('pricePreview').textContent = (hours * 20).toFixed(0);
+}
+</script>
+{% endblock %}

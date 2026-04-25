@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% set role = 'owner' %}
+{% set active_page = 'chat' %}
+
+{% block title %}Chat{% endblock %}
+{% block page_title %}<i class="fas fa-comments" style="color:var(--accent);margin-right:8px;"></i>Chat with Admin{% endblock %}
+
+{% block extra_css %}
+<style>
+.main { display:flex; flex-direction:column; }
+.chat-wrap { flex:1; min-height:0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="chat-wrap">
+  <div class="chat-messages" id="chatMessages">
+    <div class="empty-state">
+      <i class="fas fa-comments"></i>
+      <p>{% if request_id %}Loading messages...{% else %}No request selected{% endif %}</p>
+    </div>
+  </div>
+  <div class="chat-input-area">
+    <textarea class="chat-input" id="messageInput" placeholder="Type your message..." rows="1"
+              onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}"></textarea>
+    <button class="chat-send" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const currentRequestId = {{ request_id | tojson }};
+const myUserId = {{ user_id }};
+
+function loadMessages() {
+  if (!currentRequestId) return;
+  fetch(`/api/chat/${currentRequestId}`)
+    .then(r => r.json())
+    .then(messages => {
+      const container = document.getElementById('chatMessages');
+      if (!messages.length) {
+        container.innerHTML = '<div class="empty-state"><i class="fas fa-comments"></i><p>No messages yet. Start the conversation!</p></div>';
+        return;
+      }
+      container.innerHTML = messages.map(m => `
+        <div class="msg ${m.sender_id === myUserId ? 'own' : 'other'}">
+          <div>
+            <div class="msg-bubble">${m.message.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+            <div class="msg-time">${new Date(m.timestamp).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</div>
+          </div>
+        </div>
+      `).join('');
+      container.scrollTop = container.scrollHeight;
+    })
+    .catch(() => {});
+}
+
+function sendMessage() {
+  if (!currentRequestId) { showToast('No request selected', 'error'); return; }
+  const input = document.getElementById('messageInput');
+  const message = input.value.trim();
+  if (!message) return;
+
+  fetch('/api/chat/send', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ request_id: parseInt(currentRequestId), message })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.error) { showToast('❌ ' + data.error, 'error'); return; }
+    input.value = '';
+    loadMessages();
+  })
+  .catch(() => showToast('❌ Network error', 'error'));
+}
+
+if (currentRequestId) {
+  loadMessages();
+  setInterval(loadMessages, 2500);
+}
+</script>
+{% endblock %}

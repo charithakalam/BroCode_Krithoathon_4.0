@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% set role = 'user' %}
+{% set active_page = 'pricing' %}
+
+{% block title %}Live Pricing{% endblock %}
+{% block page_title %}<i class="fas fa-tag" style="color:var(--accent);margin-right:8px;"></i>Live Dynamic Pricing{% endblock %}
+
+{% block content %}
+<div class="filters-bar">
+  <div class="filter-group">
+    <label>City</label>
+    <select id="cityFilter" onchange="filterParkings()">
+      <option value="">All Cities</option>
+      <option>Hyderabad</option><option>Bangalore</option><option>Mumbai</option>
+      <option>Delhi</option><option>Chennai</option><option>Pune</option>
+      <option>Kolkata</option><option>Ahmedabad</option><option>Jaipur</option><option>Kochi</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Sort By</label>
+    <select id="sortFilter" onchange="filterParkings()">
+      <option value="name">Name</option>
+      <option value="price">Price (Low→High)</option>
+      <option value="occupancy">Occupancy (High→Low)</option>
+      <option value="available">Available Slots</option>
+    </select>
+  </div>
+</div>
+
+<div class="pricing-grid" id="pricingContainer">
+  <div class="loading-state" style="grid-column:1/-1;"><i class="fas fa-spinner fa-spin"></i><p>Loading pricing data...</p></div>
+</div>
+
+<div class="card" style="margin-top:20px;">
+  <div class="card-title"><i class="fas fa-info-circle" style="color:var(--accent);"></i> Pricing Guide</div>
+  <div class="grid-2">
+    <div style="padding:14px;background:#f9f9f9;border-radius:8px;">
+      <div style="font-size:11px;color:#999;font-weight:700;text-transform:uppercase;margin-bottom:10px;">Surge Levels</div>
+      <div style="font-size:13px;line-height:2;">
+        <span style="color:#2e7d32;">● Normal:</span> 0–40% occupancy<br>
+        <span style="color:#f57c00;">● Low Surge:</span> 40–60% occupancy<br>
+        <span style="color:#e65100;">● Med Surge:</span> 60–80% occupancy<br>
+        <span style="color:#c62828;">● High Surge:</span> 80%+ occupancy
+      </div>
+    </div>
+    <div style="padding:14px;background:#f9f9f9;border-radius:8px;">
+      <div style="font-size:11px;color:#999;font-weight:700;text-transform:uppercase;margin-bottom:10px;">Price Multipliers</div>
+      <div style="font-size:13px;line-height:2;">
+        <strong>Normal:</strong> 1.0× (Base Price)<br>
+        <strong>Low Surge:</strong> 1.1× (+10%)<br>
+        <strong>Med Surge:</strong> 1.25× (+25%)<br>
+        <strong>High Surge:</strong> 1.5× (+50%)
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allParkings = [];
+
+function loadParkings() {
+  fetch('/api/parking-spots')
+    .then(r => r.json())
+    .then(data => { allParkings = data; filterParkings(); })
+    .catch(() => {
+      document.getElementById('pricingContainer').innerHTML =
+        '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-exclamation-circle"></i><p>Failed to load data</p></div>';
+    });
+}
+
+function filterParkings() {
+  const city = document.getElementById('cityFilter').value;
+  const sort = document.getElementById('sortFilter').value;
+  let data = city ? allParkings.filter(p => p.city === city) : [...allParkings];
+
+  if (sort === 'price') data.sort((a,b) => a.dynamic_price - b.dynamic_price);
+  else if (sort === 'occupancy') data.sort((a,b) => b.occupancy_rate - a.occupancy_rate);
+  else if (sort === 'available') data.sort((a,b) => b.available_slots - a.available_slots);
+  else data.sort((a,b) => a.name.localeCompare(b.name));
+
+  const container = document.getElementById('pricingContainer');
+  if (!data.length) {
+    container.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-search"></i><p>No parking spots found</p></div>';
+    return;
+  }
+
+  container.innerHTML = data.map(p => {
+    const occ = p.occupancy_rate;
+    let surgeClass = 'normal', surgeLabel = 'Normal';
+    if (occ > 80) { surgeClass = 'high'; surgeLabel = 'High Surge'; }
+    else if (occ > 60) { surgeClass = 'medium'; surgeLabel = 'Med Surge'; }
+    else if (occ > 40) { surgeClass = 'low'; surgeLabel = 'Low Surge'; }
+
+    return `
+    <div class="pricing-card">
+      <div style="font-size:15px;font-weight:700;color:var(--blue);margin-bottom:8px;">${p.name}</div>
+      <div style="font-size:12px;color:#666;margin-bottom:12px;display:flex;align-items:center;gap:6px;">
+        <i class="fas fa-map-marker-alt"></i> ${p.address}
+      </div>
+      <span class="surge-badge ${surgeClass}">${surgeLabel}</span>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;">
+        <div class="price-box"><div class="price-lbl">Base Price</div><div class="price-val">₹${p.base_price}</div></div>
+        <div class="price-box">
+          <div class="price-lbl">Current Price</div>
+          <div class="price-val" style="color:${p.dynamic_price > p.base_price ? '#c62828' : '#2e7d32'};">₹${p.dynamic_price}</div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:#666;margin-bottom:6px;">
+        <span>Occupancy</span><strong>${p.occupancy_rate}%</strong>
+      </div>
+      <div class="occ-bar"><div class="occ-fill" style="width:${p.occupancy_rate}%;"></div></div>
+      <div style="font-size:12px;color:#666;text-align:center;padding:8px;background:#f9f9f9;border-radius:6px;">
+        <i class="fas fa-parking"></i> ${p.available_slots}/${p.total_slots} slots available
+      </div>
+    </div>`;
+  }).join('');
+}
+
+loadParkings();
+setInterval(loadParkings, 5000);
+</script>
+{% endblock %}

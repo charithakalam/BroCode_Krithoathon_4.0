@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% set role = 'user' %}
+{% set active_page = 'dashboard' %}
+
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Welcome back, {{ name }}! 👋{% endblock %}
+{% block page_subtitle %}Here's your parking overview{% endblock page_subtitle %}
+{% block page_subtitle_end %}{% endblock %}
+
+{% block content %}
+<!-- Stats -->
+<div class="stats">
+  <div class="stat-card">
+    <div class="stat-icon si-blue"><i class="fas fa-bookmark"></i></div>
+    <div><div class="stat-num" id="statTotal">{{ total_bookings }}</div><div class="stat-lbl">Total Bookings</div></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon si-green"><i class="fas fa-car"></i></div>
+    <div><div class="stat-num" id="statActive">{{ active_count }}</div><div class="stat-lbl">Active Reservations</div></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon si-orange"><i class="fas fa-rupee-sign"></i></div>
+    <div><div class="stat-num" id="statSpent">₹{{ total_spent }}</div><div class="stat-lbl">Total Spent</div></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <!-- Active Booking -->
+  <div class="card">
+    <div class="card-title"><i class="fas fa-car" style="color:#2e7d32;"></i> Current Booking</div>
+    {% if active_booking %}
+    <div class="active-booking-card">
+      <div class="ab-name">{{ active_booking[2] }}</div>
+      <div class="ab-meta"><i class="fas fa-map-marker-alt"></i> {{ active_booking[3] }}</div>
+      <div class="ab-meta"><i class="fas fa-hashtag"></i> Slot #{{ active_booking[1] }} &nbsp;·&nbsp; Status: <strong>{{ active_booking[4].upper() }}</strong></div>
+      {% if active_booking[6] %}
+      <div class="ab-meta"><i class="fas fa-hourglass-half"></i> {{ active_booking[6] }} hr(s) &nbsp;·&nbsp; <i class="fas fa-rupee-sign"></i> ₹{{ '%.2f'|format(active_booking[5] or 0) }}</div>
+      {% endif %}
+      <div class="ab-actions">
+        <a href="/profile" class="btn btn-green"><i class="fas fa-eye"></i> View Details</a>
+        <a href="/nearby-parking" class="btn btn-outline"><i class="fas fa-directions"></i> Directions</a>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="fas fa-parking"></i>
+      <p>No active booking</p>
+      <a href="/nearby-parking" class="btn btn-primary" style="margin-top:14px;"><i class="fas fa-search"></i> Find Parking</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Upcoming Events -->
+  <div class="card">
+    <div class="card-title"><i class="fas fa-calendar" style="color:var(--accent);"></i> Upcoming Events</div>
+    {% if events %}
+      {% for e in events %}
+      <div class="event-row">
+        <div>
+          <div class="event-row-name">{{ e[1] }}</div>
+          <div class="event-row-loc"><i class="fas fa-map-marker-alt"></i> {{ e[2] }}</div>
+        </div>
+        <span class="event-row-date">{{ e[3][:10] }}</span>
+      </div>
+      {% endfor %}
+      <a href="/events" class="btn btn-outline btn-full" style="margin-top:14px;">View All Events →</a>
+    {% else %}
+    <div class="empty-state">
+      <i class="fas fa-calendar-times"></i>
+      <p>No upcoming events</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-bolt" style="color:var(--accent);"></i> Quick Actions</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;">
+    <a href="/nearby-parking"    class="btn btn-primary"><i class="fas fa-map-marker-alt"></i> Find Parking</a>
+    <a href="/events"            class="btn btn-outline"><i class="fas fa-calendar"></i> Event Parking</a>
+    <a href="/pricing-dashboard" class="btn btn-outline"><i class="fas fa-tag"></i> Live Pricing</a>
+    <a href="/profile"           class="btn btn-outline"><i class="fas fa-history"></i> Booking History</a>
+  </div>
+</div>
+
+<!-- Recent Booking History -->
+<div class="card">
+  <div class="card-title"><i class="fas fa-history" style="color:var(--accent);"></i> Recent Bookings</div>
+  <div id="recentBookings">
+    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i><p>Loading…</p></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function refreshStats() {
+  fetch('/api/user/stats')
+    .then(r => r.json())
+    .then(d => {
+      if (d.error) return;
+      document.getElementById('statTotal').textContent = d.total_bookings;
+      document.getElementById('statActive').textContent = d.active_count;
+      document.getElementById('statSpent').textContent = '₹' + parseFloat(d.total_spent).toFixed(0);
+    })
+    .catch(() => {});
+}
+
+function loadRecentBookings() {
+  fetch('/api/user/bookings')
+    .then(r => r.json())
+    .then(bookings => {
+      const el = document.getElementById('recentBookings');
+      if (!bookings.length) {
+        el.innerHTML = '<div class="empty-state"><i class="fas fa-history"></i><p>No bookings yet. <a href="/nearby-parking" style="color:var(--blue);font-weight:700;">Find parking →</a></p></div>';
+        return;
+      }
+      el.innerHTML = bookings.slice(0, 5).map(b => {
+        const startStr = b.start_time
+          ? new Date(b.start_time).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+          : (b.booking_time ? new Date(b.booking_time).toLocaleDateString('en-IN') : '—');
+        const statusMap = {
+          reserved: {label:'Upcoming', color:'#e65100', bg:'#fff3e0'},
+          active:   {label:'Active',   color:'#2e7d32', bg:'#e8f5e9'},
+          completed:{label:'Completed',color:'#1565c0', bg:'#e3f2fd'},
+          cancelled:{label:'Cancelled',color:'#c62828', bg:'#fce4ec'},
+          expired:  {label:'Expired',  color:'#757575', bg:'#f5f5f5'}
+        };
+        const s = statusMap[b.status] || {label:b.status, color:'#888', bg:'#f5f5f5'};
+        return `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #f5f5f5;flex-wrap:wrap;gap:8px;">
+          <div>
+            <div style="font-weight:700;font-size:14px;color:var(--primary);">${b.parking_name}</div>
+            <div style="font-size:12px;color:#888;margin-top:3px;">
+              <i class="fas fa-calendar"></i> ${startStr}
+              ${b.duration_hours ? ` &nbsp;·&nbsp; <i class="fas fa-hourglass-half"></i> ${b.duration_hours} hr(s)` : ''}
+              ${b.amount ? ` &nbsp;·&nbsp; <i class="fas fa-rupee-sign"></i> ₹${b.amount}` : ''}
+            </div>
+          </div>
+          <span style="padding:5px 12px;border-radius:20px;font-size:11px;font-weight:700;background:${s.bg};color:${s.color};">${s.label}</span>
+        </div>`;
+      }).join('') + (bookings.length > 5 ? `<a href="/profile" style="display:block;text-align:center;margin-top:12px;color:var(--blue);font-weight:700;font-size:13px;">View all ${bookings.length} bookings →</a>` : '');
+    })
+    .catch(() => {});
+}
+
+setInterval(refreshStats, 15000);
+setInterval(loadRecentBookings, 10000);
+loadRecentBookings();
+</script>
+{% endblock %}
